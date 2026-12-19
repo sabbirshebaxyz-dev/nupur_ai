@@ -1,0 +1,186 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 35%,#2a1250 0%,#0a0614 72%);touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style></head><body>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script>
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const R=document.createElement('canvas');document.body.appendChild(R);
+const renderer=new THREE.WebGLRenderer({canvas:R,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(30,1,0.1,50);
+const ZOOM0=4.4;let zoom=ZOOM0,zoomT=ZOOM0;
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+
+scene.add(new THREE.AmbientLight(0x7a6adf,0.7));
+const key=new THREE.DirectionalLight(0xffffff,1.1);key.position.set(2,2,3);scene.add(key);
+const rim=new THREE.DirectionalLight(0x22d3ee,0.9);rim.position.set(-3,1,-2);scene.add(rim);
+const fill=new THREE.PointLight(0xb06cff,0.7);fill.position.set(-2,-1,2);scene.add(fill);
+
+const skin=new THREE.MeshStandardMaterial({color:0xe3b08f,roughness:.55});
+const black=new THREE.MeshStandardMaterial({color:0x0b0b10,roughness:.35,metalness:.2});
+const outfit=new THREE.MeshStandardMaterial({color:0x2b1456,roughness:.3,metalness:.7,emissive:0x1a0838});
+const lipM=new THREE.MeshStandardMaterial({color:0xb4506a,roughness:.4});
+const S=r=>new THREE.SphereGeometry(r,32,24);
+function mesh(g,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;}
+const root=new THREE.Group();scene.add(root);
+const proc=new THREE.Group();root.add(proc);
+const head=new THREE.Group();proc.add(head);
+
+head.add(mesh(S(.5),skin,0,0,0,.88,1.05,.95));
+head.add(mesh(S(.56),black,0,.03,-.07,.9,1.08,.95));
+head.add(mesh(new THREE.CylinderGeometry(.5,.38,1.5,32),black,0,-.65,-.22,1,1,.5));
+proc.add(mesh(new THREE.CylinderGeometry(.14,.16,.4,24),skin,0,-.6,0));
+proc.add(mesh(S(.5),outfit,0,-1.02,-.05,1.2,.42,.5));
+const collar=mesh(new THREE.TorusGeometry(.2,.012,8,40),new THREE.MeshBasicMaterial({color:0x22d3ee}),0,-.8,.08);
+collar.rotation.x=Math.PI/2.4;proc.add(collar);
+head.add(mesh(S(.04),skin,0,-.05,.47,1,1.2,1));
+
+function mkEye(sx){
+  const g=new THREE.Group();g.position.set(sx*.18,.06,.40);
+  g.add(mesh(S(.08),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.2}),0,0,0,1,1,.6));
+  const ir=new THREE.Group();ir.position.z=.052;
+  ir.add(mesh(new THREE.CircleGeometry(.045,24),new THREE.MeshBasicMaterial({color:0x3b2412})));
+  const pu=mesh(new THREE.CircleGeometry(.022,20),new THREE.MeshBasicMaterial({color:0x000000}));
+  pu.position.z=.001;ir.add(pu);g.add(ir);g.userData.iris=ir;head.add(g);return g;
+}
+const eyeL=mkEye(-1),eyeR=mkEye(1);
+function mkBrow(sx){const b=mesh(new THREE.BoxGeometry(.15,.024,.02),black,sx*.18,.17,.41);head.add(b);b.userData.sx=sx;return b;}
+const browL=mkBrow(-1),browR=mkBrow(1);
+const upper=mesh(S(.07),lipM,0,-.19,.44,1.1,.3,.4);
+const lower=mesh(S(.07),lipM,0,-.215,.44,1.1,.32,.4);
+const inner=mesh(S(.07),new THREE.MeshBasicMaterial({color:0x2a0710}),0,-.2,.43,1,.02,.4);
+const cL=mesh(S(.018),lipM,-.08,-.2,.43),cR=mesh(S(.018),lipM,.08,-.2,.43);
+head.add(upper,lower,inner,cL,cR);
+const blushM=new THREE.MeshBasicMaterial({color:0xff6f91,transparent:true,opacity:0});
+const bL=mesh(S(.08),blushM,-.28,-.07,.355,1,.7,.2),bR=mesh(S(.08),blushM,.28,-.07,.355,1,.7,.2);
+bL.rotation.y=-.6;bR.rotation.y=.6;head.add(bL,bR);
+
+const N={jaw:0,smile:0,browY:0,browTilt:0,eye:1,pucker:0,blush:0,hx:0,hz:0,lx:0,ly:0};
+const E={
+ neutral:{},
+ happy:{smile:.8,browY:.2,eye:.9,blush:.2},
+ sad:{smile:-.6,browY:.3,browTilt:-.7,eye:.7,hx:.18},
+ angry:{smile:-.35,browY:-.5,browTilt:.9,eye:.8},
+ shy:{smile:.3,blush:1,hx:.2,hz:.15,lx:-.6,ly:-.3,eye:.8},
+ romantic:{smile:.45,blush:.6,eye:.65,browY:.1,hz:-.1},
+ surprised:{jaw:.55,browY:.9,eye:1.3},
+ worried:{smile:-.2,browY:.4,browTilt:-.6,eye:1.05},
+ excited:{smile:1,jaw:.25,browY:.5,eye:1.2},
+ thinking:{browY:.2,browTilt:.25,lx:.7,ly:.6,hz:.1,pucker:.3},
+ listening:{browY:.25,eye:1.1,hz:.08,smile:.15},
+ speaking:{smile:.15,browY:.1},
+ laughing:{smile:1,jaw:.45,eye:.4,browY:.3}
+};
+let emo='neutral',T={...N},P={...N};
+function setEmotion(n){emo=E[n]?n:'neutral';T=Object.assign({},N,E[emo]);}
+
+const VIS={a:[.85,.3,0],e:[.5,.6,0],i:[.3,.9,0],o:[.6,0,.7],u:[.35,0,1]};
+const VK=Object.values(VIS);
+let speaking=false,vq=[],lastWord=0,vT=[0,0,0],vS=[0,0,0];
+function startSpeech(){speaking=true;vq=[];lastWord=0;}
+function stopSpeech(){speaking=false;vq=[];vT=[0,0,0];vS=[0,0,0];}
+function word(txt,ms){
+  const now=performance.now();lastWord=now;vq=[];const s=[];
+  for(const ch of String(txt).toLowerCase()){
+    if(VIS[ch])s.push(VIS[ch]);
+    else if('bmp'.includes(ch))s.push([0,0,0]);
+    else if('fv'.includes(ch))s.push([.15,.4,0]);
+    else if(ch.charCodeAt(0)>127)s.push(VK[ch.charCodeAt(0)%5]);
+  }
+  if(!s.length)s.push([.25,.2,0]);
+  const step=Math.max(ms,120)/s.length;
+  s.forEach((v,i)=>vq.push({t:now+i*step,v}));
+  vq.push({t:now+Math.max(ms,120),v:[.08,0,0]});
+}
+
+const ptr=new Map();let ry=0,rx=0,tY=0,tX=0,pd=0,gaze={x:0,y:0,on:false};
+const dist=()=>{const a=[...ptr.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);};
+R.addEventListener('pointerdown',e=>{R.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptr.size==2)pd=dist();});
+R.addEventListener('pointermove',e=>{
+  gaze.on=true;gaze.x=(e.clientX/innerWidth-.5)*2;gaze.y=-(e.clientY/innerHeight-.5)*2;
+  if(!ptr.has(e.pointerId))return;
+  const p=ptr.get(e.pointerId);
+  if(ptr.size==1){tY+=(e.clientX-p.x)*.009;tX=clamp(tX+(e.clientY-p.y)*.005,-.7,.7);}
+  p.x=e.clientX;p.y=e.clientY;
+  if(ptr.size==2){const nd=dist();zoomT=clamp(zoomT-(nd-pd)*.01,2.4,7);pd=nd;}
+});
+const up=e=>{ptr.delete(e.pointerId);if(!ptr.size)gaze.on=false;};
+R.addEventListener('pointerup',up);R.addEventListener('pointercancel',up);
+R.addEventListener('wheel',e=>{zoomT=clamp(zoomT+e.deltaY*.003,2.4,7);e.preventDefault();},{passive:false});
+function resetView(){tY=Math.round(ry/(2*Math.PI))*2*Math.PI;tX=0;zoomT=ZOOM0;}
+
+let glb=null;
+function loadGLB(b64){
+  const bin=atob(b64),buf=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(buf.buffer,'',g=>{
+    const box=new THREE.Box3().setFromObject(g.scene),size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
+    const k=2.2/size.y;g.scene.scale.setScalar(k);g.scene.position.set(-c.x*k,-c.y*k,-c.z*k);
+    const holder=new THREE.Group();holder.add(g.scene);root.add(holder);
+    const meshes=[];g.scene.traverse(o=>{if(o.morphTargetDictionary&&o.morphTargetInfluences)meshes.push(o);});
+    glb={holder,meshes};proc.visible=false;
+  },err=>console.error(err));
+}
+function mset(n,v){if(!glb)return;for(const m of glb.meshes){const i=m.morphTargetDictionary[n];if(i!==undefined)m.morphTargetInfluences[i]=clamp(v,0,1);}}
+
+let blink=1,nextBlink=2,bt=-1,nextSacc=1,sx=0,sy=0,last=performance.now();
+function frame(){
+  const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000;
+  const k=1-Math.exp(-dt*6);
+  for(const q in P)P[q]+=(T[q]-P[q])*k;
+
+  if(speaking){
+    while(vq.length&&vq[0].t<=now){vT=vq[0].v;vq.shift();}
+    if(now-lastWord>500){const a=.25+.3*Math.abs(Math.sin(t*9));vT=[a,.2,0];}
+  }else if(emo==='speaking'){vT=[.15+.25*Math.abs(Math.sin(t*8)),.2,0];}
+  else vT=[0,0,0];
+  const ks=1-Math.exp(-dt*22);
+  for(let i=0;i<3;i++)vS[i]+=(vT[i]-vS[i])*ks;
+  let jaw=Math.max(P.jaw,vS[0]);
+  if(emo==='laughing')jaw+=.18*Math.abs(Math.sin(t*12));
+  const wide=vS[1],pk=clamp(P.pucker+vS[2],0,1);
+
+  nextBlink-=dt;if(nextBlink<=0&&bt<0){bt=0;nextBlink=2+Math.random()*4;}
+  if(bt>=0){bt+=dt/.16;blink=bt<1?1-Math.sin(bt*Math.PI):1;if(bt>=1){bt=-1;blink=1;}}
+  nextSacc-=dt;if(nextSacc<=0){sx=(Math.random()-.5)*.6;sy=(Math.random()-.5)*.3;nextSacc=1.5+Math.random()*2.5;}
+  const gx=gaze.on?gaze.x*.8:sx+P.lx,gy=gaze.on?gaze.y*.5:sy+P.ly;
+
+  const eo=clamp(P.eye,0,1.4)*blink;
+  for(const e of [eyeL,eyeR]){e.scale.y=Math.max(.05,eo);e.userData.iris.position.x=gx*.03;e.userData.iris.position.y=gy*.02;}
+  for(const b of [browL,browR]){b.position.y=.17+P.browY*.05;b.rotation.z=b.userData.sx*P.browTilt*.5;}
+  const sm=P.smile,wd=1.1*(1-pk*.35)+sm*.12+wide*.25;
+  upper.scale.set(wd,.3,.4);lower.scale.set(wd,.32,.4);
+  upper.position.y=-.19+jaw*.01;lower.position.y=-.215-jaw*.07;
+  inner.scale.set(wd*.9,.02+jaw*1.0,.4);inner.position.y=-.2-jaw*.03;
+  const cx=.085*(1-pk*.4)+sm*.012+wide*.015;
+  cL.position.set(-cx,-.2+sm*.03-jaw*.02,.43);cR.position.set(cx,-.2+sm*.03-jaw*.02,.43);
+  blushM.opacity=clamp(P.blush,0,1)*.5;
+
+  const hx=P.hx+Math.sin(t*.9)*.02+(gaze.on?gaze.y*.08:0);
+  const hz=P.hz+Math.sin(t*.6)*.015;
+  head.rotation.x=hx;head.rotation.z=hz;head.rotation.y=(gaze.on?gaze.x*.15:P.lx*.12)+Math.sin(t*.4)*.03;
+  if(emo==='laughing')head.rotation.x+=Math.sin(t*12)*.03;
+  if(glb){glb.holder.rotation.x=hx*.5;glb.holder.rotation.z=hz;}
+
+  if(glb){
+    mset('jawOpen',jaw);mset('mouthSmileLeft',sm>0?sm:0);mset('mouthSmileRight',sm>0?sm:0);
+    mset('mouthFrownLeft',sm<0?-sm:0);mset('mouthFrownRight',sm<0?-sm:0);
+    mset('browInnerUp',P.browY>0?P.browY:0);mset('browDownLeft',P.browY<0?-P.browY:0);mset('browDownRight',P.browY<0?-P.browY:0);
+    mset('eyeBlinkLeft',1-clamp(eo,0,1));mset('eyeBlinkRight',1-clamp(eo,0,1));
+    mset('eyeWideLeft',P.eye>1?P.eye-1:0);mset('eyeWideRight',P.eye>1?P.eye-1:0);
+    mset('mouthPucker',pk);mset('mouthStretchLeft',wide*.5);mset('mouthStretchRight',wide*.5);
+  }
+
+  ry+=(tY-ry)*(1-Math.exp(-dt*10));rx+=(tX-rx)*(1-Math.exp(-dt*10));zoom+=(zoomT-zoom)*(1-Math.exp(-dt*8));
+  root.rotation.y=ry;root.rotation.x=rx;
+  cam.position.set(0,.12,zoom);cam.lookAt(0,-.1,0);
+  renderer.render(scene,cam);requestAnimationFrame(frame);
+}
+frame();
+</script></body></html>
